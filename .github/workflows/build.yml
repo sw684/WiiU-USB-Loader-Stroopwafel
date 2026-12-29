@@ -1,0 +1,78 @@
+name: Build and release
+
+# Builds the app and the Aroma plugin first, because they go inside 5usbldr.ipx. They come from the stroopwafel branches of
+# their repositories. For a tag like v1.2.3 they come from the tag stroopwafel-v1.2.3 instead, which has to exist in both,
+# and a GitHub release with 5usbldr.ipx is published.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  PARTS_REF: ${{ startsWith(github.ref, 'refs/tags/v') && format('stroopwafel-{0}', github.ref_name) || 'stroopwafel' }}
+  STROOPWAFEL_COMMIT: f25549da89ebe967bc9e452434ca77f4884b66ff
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: wafel
+      - uses: actions/checkout@v5
+        with:
+          repository: sw684/WiiU-USB-Loader
+          ref: ${{ env.PARTS_REF }}
+          path: launcher
+      - uses: actions/checkout@v5
+        with:
+          repository: sw684/WiiU-USB-Loader-Plugin
+          ref: ${{ env.PARTS_REF }}
+          path: plugin
+      - uses: actions/checkout@v5
+        with:
+          repository: StroopwafelCFW/stroopwafel
+          ref: ${{ env.STROOPWAFEL_COMMIT }}
+          path: stroopwafel
+
+      - name: Check that the versions match
+        run: |
+          W=$(sed -n 's/^#define USBLDR_RELEASE "\([^"]*\)".*/\1/p' wafel/source/protocol.h)
+          A=$(sed -n 's/^#define APP_VERSION "\([^"]*\)".*/\1/p' launcher/source/main.c)
+          P=$(sed -n 's/^WUPS_PLUGIN_VERSION("\([^"]*\)").*/\1/p' plugin/src/main.cpp)
+          echo "Stroopwafel plugin $W, app $A, Aroma plugin $P"
+          test -n "$W" && test "$W" = "$A" && test "$W" = "$P"
+          case "$GITHUB_REF" in refs/tags/v*) test "$W" = "$GITHUB_REF_NAME" ;; esac
+
+      - name: Build the app and the Aroma plugin
+        run: |
+          for part in launcher plugin; do
+            docker build $part -t $part
+            docker run --rm -v "${PWD}/$part":/project $part make
+          done
+          python3 launcher/tools/make-title.py launcher/WiiUUSBLoader.rpx launcher/icon.png title launcher/title.pack
+
+      - name: Build 5usbldr.ipx
+        run: |
+          docker run --rm -v "${PWD}":/project -w /project/wafel -e STROOPWAFEL_ROOT=/project/stroopwafel plugin make
+          sha256sum wafel/5usbldr.ipx
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: WiiUUSBLoader-Stroopwafel
+          path: wafel/5usbldr.ipx
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: WiiU USB Loader for Stroopwafel ${{ github.ref_name }}
+          body: |
+            **Install:** copy `5usbldr.ipx` to `sd:/wiiu/ios_plugins/`, then power the console fully off and on. Needs Aroma, ISFShax and Stroopwafel.
+            See the [README](https://github.com/sw684/WiiU-USB-Loader-Stroopwafel#install) for the full setup.
+          files: wafel/5usbldr.ipx

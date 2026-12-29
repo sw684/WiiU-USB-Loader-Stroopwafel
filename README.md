@@ -7,32 +7,53 @@
 >
 > **AI disclosure:** the code was written by an AI (Anthropic's Claude), except the files named under [Credits](#credits).
 
-The part of [WiiU USB Loader](https://github.com/sw684/WiiU-USB-Loader) that runs in IOSU, as a plugin for [Stroopwafel](https://github.com/StroopwafelCFW/stroopwafel).
-With it the app no longer puts code next to Mocha. The Aroma plugin (`WiiUUSBLoader.wps`) is packed inside: the app fetches it
-from here and hands it to Aroma when a game is launched, so it doesn't have to be installed. The app is packed inside too: when
-the console starts, the plugin writes it to the system's RAM drive and the Wii U Menu lists it. Nothing of it is on the SD card
-or in the console's storage, and it's gone when the console is turned off. Aroma is still needed.
+Run Wii U games, with their updates and DLC, from a **FAT32 or NTFS USB drive**. This is
+[WiiU USB Loader](https://github.com/sw684/WiiU-USB-Loader) as one file, a plugin for
+[Stroopwafel](https://github.com/StroopwafelCFW/stroopwafel).
 
-It only has an effect with Stroopwafel, which needs ISFShax. Without this plugin the app works as before.
+The app and its Aroma plugin are packed inside. When the console starts, the app is written to the system's RAM drive and the Wii U
+Menu lists it. None of it is installed on the SD card or in the console's storage, and it's gone when the console is turned off.
+
+No Stroopwafel? Use the [version for Aroma only](https://github.com/sw684/WiiU-USB-Loader).
 
 ## Install
 
-Copy `5usbldr.ipx` to `sd:/wiiu/ios_plugins/` (or `/storage_slc/sys/hax/ios_plugins`, wherever your other plugins are), then turn the
-console off and on. To remove it, delete the file and turn the console off and on. Don't move or delete the title in the console's Data
-Management.
+You need **Aroma** (it does part of the work while a game runs), **ISFShax** and **Stroopwafel**, all installed and working. Installing
+ISFShax changes the console's system storage: follow its own guide.
+
+1. Copy `5usbldr.ipx` from the [latest release](https://github.com/sw684/WiiU-USB-Loader-Stroopwafel/releases) to `sd:/wiiu/ios_plugins/`
+   (or `/storage_slc/sys/hax/ios_plugins`), wherever your other plugins are.
+2. If you used the version for Aroma only, delete `sd:/wiiu/environments/aroma/plugins/WiiUUSBLoader.wps` and
+   `sd:/wiiu/apps/WiiUUSBLoader.wuhb`. Your saves, cover art and settings are kept.
+3. Power the console fully off and on. *WiiU USB Loader* is on the Wii U Menu.
+
+To update, replace the file. To remove the loader, delete it. Power the console fully off and on after either. Don't move or delete the
+title in the console's Data Management.
+
+How to prepare the USB drive, use the app and add cover art is in the
+[app's README](https://github.com/sw684/WiiU-USB-Loader/blob/stroopwafel/README.md#fat32-or-ntfs).
 
 Writing the title makes the console's start about a second longer.
 
 ## Build
 
-Use the app and the Aroma plugin of the same version: `USBLDR_RELEASE` in `source/protocol.h`, `APP_VERSION` and
-`WUPS_PLUGIN_VERSION`. It needs devkitARM, Python 3 and Stroopwafel's sources.
+You need what the [app](https://github.com/sw684/WiiU-USB-Loader/blob/stroopwafel/README.md#building) and the
+[Aroma plugin](https://github.com/sw684/WiiU-USB-Loader-Plugin/blob/stroopwafel/README.md#building) need, devkitARM (`pacman -S --needed devkitARM`) and Python 3.
 
 ```
-export STROOPWAFEL_ROOT=/path/to/stroopwafel
-python launcher/tools/make-title.py WiiUUSBLoader.rpx icon.png out title.pack   # the app's files; TITLE_PACK=..., default: ../launcher/title.pack
-make AROMA_PLUGIN=/path/to/WiiUUSBLoader.wps   # default: ../plugin/WiiUUSBLoader.wps
+git clone https://github.com/StroopwafelCFW/stroopwafel.git
+git clone https://github.com/sw684/WiiU-USB-Loader-Stroopwafel.git wafel
+git clone -b stroopwafel https://github.com/sw684/WiiU-USB-Loader.git launcher
+git clone -b stroopwafel https://github.com/sw684/WiiU-USB-Loader-Plugin.git plugin
+make -C launcher
+make -C plugin
+python3 launcher/tools/make-title.py launcher/WiiUUSBLoader.rpx launcher/icon.png title launcher/title.pack
+export STROOPWAFEL_ROOT=$PWD/stroopwafel
+make -C wafel
 ```
+
+This produces `wafel/5usbldr.ipx`. Use the same version of all three: `USBLDR_RELEASE` in `source/protocol.h`, `APP_VERSION` in the app
+and `WUPS_PLUGIN_VERSION` in the Aroma plugin.
 
 `test/run.sh` runs the plugin on the PC against MCP's real code, in a small ARM interpreter. It needs a memory dump of your
 own console (256 KiB from 0x05000000), which isn't included.
