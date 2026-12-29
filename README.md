@@ -1,6 +1,13 @@
-# WiiU USB Loader: Stroopwafel plugin (experimental)
+# WiiU USB Loader: Stroopwafel plugin
 
-The part of WiiU USB Loader that runs in IOSU, as a plugin for [Stroopwafel](https://github.com/StroopwafelCFW/stroopwafel).
+> [!WARNING]
+> **Proof of concept: use at your own risk.** Provided as-is, without warranty of any kind (see [LICENSE](LICENSE)),
+> and **no support is provided**. It patches the console's system software while it runs, so it can crash games or
+> the console, or cause data loss. Make backups.
+>
+> **AI disclosure:** the code was written by an AI (Anthropic's Claude), except the files named under [Credits](#credits).
+
+The part of [WiiU USB Loader](https://github.com/sw684/WiiU-USB-Loader) that runs in IOSU, as a plugin for [Stroopwafel](https://github.com/StroopwafelCFW/stroopwafel).
 With it the app no longer puts code next to Mocha. The Aroma plugin (`WiiUUSBLoader.wps`) is packed inside: the app fetches it
 from here and hands it to Aroma when a game is launched, so it doesn't have to be installed. The app is packed inside too: when
 the console starts, the plugin writes it to the system's RAM drive and the Wii U Menu lists it. Nothing of it is on the SD card
@@ -17,6 +24,9 @@ Management.
 Writing the title makes the console's start about a second longer.
 
 ## Build
+
+Use the app and the Aroma plugin of the same version: `USBLDR_RELEASE` in `source/protocol.h`, `APP_VERSION` and
+`WUPS_PLUGIN_VERSION`. It needs devkitARM, Python 3 and Stroopwafel's sources.
 
 ```
 export STROOPWAFEL_ROOT=/path/to/stroopwafel
@@ -48,3 +58,13 @@ minute reads at most 4 MiB of a plugin; the build stops if the file is larger.
 
 The app sends its commands to `/dev/usbldr` (`source/protocol.h`). On a system where those calls aren't as expected, the plugin
 changes nothing and the device doesn't exist.
+
+## Credits
+
+`crt0.S`, `ccd00.ld`, `ccd00.specs`, `elf_rules` and the `Makefile` come from the example plugins of
+[Stroopwafel](https://github.com/StroopwafelCFW/stroopwafel), some with changes, and are used with its developer's permission. The
+plugin is built with Stroopwafel's headers.
+
+## License
+
+GPL-3.0, see [LICENSE](LICENSE), except the files from Stroopwafel named above.

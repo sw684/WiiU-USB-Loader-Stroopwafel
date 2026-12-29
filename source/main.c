@@ -490,7 +490,7 @@ static u32 gQueue[0x10];
 static u32 deviceThread(void *arg) {
     int queue = iosCreateMessageQueue(gQueue, sizeof gQueue / sizeof *gQueue);
     int res   = queue < 0 ? queue : iosRegisterResourceManager(USBLDR_DEVICE, queue);
-    LOG("version %d, %s: %d", USBLDR_WAFEL_VERSION, USBLDR_DEVICE, res);
+    LOG(USBLDR_RELEASE ", protocol %d, %s: %d", USBLDR_WAFEL_VERSION, USBLDR_DEVICE, res);
     if (res < 0) return 0;
     while (true) {
         ipcmessage *m;
