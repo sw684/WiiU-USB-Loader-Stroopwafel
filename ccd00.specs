@@ -1,3 +1,4 @@
+# From the example plugin of Stroopwafel (https://github.com/StroopwafelCFW/stroopwafel)
 %rename link old_link
 
 *link:

@@ -61,9 +61,9 @@ changes nothing and the device doesn't exist.
 
 ## Credits
 
-`crt0.S`, `ccd00.ld`, `ccd00.specs`, `elf_rules` and the `Makefile` come from the example plugins of
-[Stroopwafel](https://github.com/StroopwafelCFW/stroopwafel), some with changes, and are used with its developer's permission. The
-plugin is built with Stroopwafel's headers.
+[Stroopwafel](https://github.com/StroopwafelCFW/stroopwafel) by shinyquagsire23, jan-hofmeier and contributors. It loads this plugin
+and provides the hooks it's built on. The build files `crt0.S`, `ccd00.ld`, `ccd00.specs`, `elf_rules` and `Makefile` come from its
+example plugin, some with changes.
 
 ## License
 

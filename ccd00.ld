@@ -1,3 +1,4 @@
+/* From the example plugin of Stroopwafel (https://github.com/StroopwafelCFW/stroopwafel), with changes */
 OUTPUT_FORMAT("elf32-bigarm", "elf32-bigarm", "elf32-bigarm")
 OUTPUT_ARCH(arm)
 EXTERN(_start)

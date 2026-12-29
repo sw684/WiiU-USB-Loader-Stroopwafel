@@ -1,3 +1,4 @@
+# From the example plugin of Stroopwafel (https://github.com/StroopwafelCFW/stroopwafel)
 ifeq ($(strip $(DEVKITPRO)),)
 $(error "Please set DEVKITPRO in your environment. export DEVKITPRO=<path to>devkitPro)
 endif
