@@ -15,7 +15,7 @@ Run Wii U games, with their updates and DLC, from a **FAT32 or NTFS USB drive**.
 - Updates and DLC are used automatically, without installing them.
 - List view, or cover view with box and disc art. Works with the GamePad's buttons and touch screen.
 - Shortcuts on the Wii U Menu that start a game directly.
-- Saves go to the SD card, apart from installed copies of the same game.
+- Saves go to the SD card, apart from installed copies of the same game. A game's folder and `.wua` copies share one save.
 
 No Stroopwafel? Use the [version for Aroma only](https://github.com/sw684/WiiU-USB-Loader), v0.11.0.
 
@@ -152,6 +152,10 @@ Besides `5usbldr.ipx` and shortcuts, everything is in `sd:/wiiu/usbloader/`:
 | `art/` | cover art, downloaded again if you delete it |
 | `settings.txt` | list or cover view, and the chosen USB drive; made when you change one of them |
 | `cache/` | a game's code, only if it can't be read from the USB drive; emptied on the next launch |
+
+Up to v0.12.0 a folder with a different ID in its name, like `Game [ARKE01]`, had its own save in `saves/ARKE01/`. To go on
+with it, rename that folder to the game's title ID (`title_id` in its `meta/meta.xml`). If there's a folder with that name
+already, from the `.wua` copy, move it away first.
 
 ## How it works
 
