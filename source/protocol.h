@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #define USBLDR_DEVICE "/dev/usbldr"
-#define USBLDR_RELEASE "v0.12.1" // keep in step with the app and the Aroma plugin that are packed in
+#define USBLDR_RELEASE "v0.12.2" // keep in step with the app and the Aroma plugin that are packed in
 
 // ioctl 100 on that device; the first word is the command (the same as for the version that goes through Mocha)
 #define IPC_CUSTOM_USBLDR_SET_CODE_DIR 0xE0
@@ -16,6 +16,9 @@
 #define IPC_USBLDR_SET_LAUNCH  0xE4 // then the text; without text there's no note anymore
 #define IPC_USBLDR_TAKE_LAUNCH 0xE5 // replies with the text and returns its length, 0 if there's none
 #define USBLDR_LAUNCH_MAX      1024
+// The game is about to start itself again (SYSRelaunchTitle): the next Daily Log start is this game once more, with its note.
+// Then the text of its new arguments, in place of cos.xml's
+#define IPC_USBLDR_RELAUNCH 0xE6
 #define USBLDR_IOCTL                   100
 #define USBLDR_WAFEL_MAGIC             0x55534C57 // "USLW"
 #define USBLDR_WAFEL_VERSION           2
@@ -35,6 +38,9 @@ typedef struct __attribute((packed)) {
     uint32_t default_stack_size[3], default_redzone_size[3], exception_stack_size[3];
     uint32_t sdk_version; // app.xml <sdk_version> (decimal)
 } USBLDRCosValues;
+// Sent after USBLDRCosValues (which has no magic if there are none): the rest of cos.xml's argstr, after the .rpx, as text.
+// Some games need it: Just Dance 4 only loads its game logic with "JD4.BF /cpp /binload/fe". An older plugin ignores it.
+#define USBLDR_ARGS_MAX 1024
 
 // Sent before USBLDRCodeDirInfo: where the code files lie on the USB drive, so they are read from there and nothing is
 // copied to the SD card. Reply: USBLDR_MAP_MAGIC, then a checksum per file.

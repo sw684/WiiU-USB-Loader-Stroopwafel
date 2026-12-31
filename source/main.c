@@ -47,6 +47,7 @@ static struct {
     bool cosValid;
     USBLDRCodeDirInfo dir;
     USBLDRCosValues cos;
+    char args[USBLDR_ARGS_MAX]; // after the .rpx in the start information, or empty
     USBLDRMapHeader *map;
 } S;
 static int gLock = -1; // S is used by MCP's own threads (the hooks) and by ours (the device)
@@ -254,6 +255,17 @@ out:
 // ---- hooks
 
 static bool isHostRpx(const char *name) { return startsWith(name, "safe.rpx") || startsWith(name, "ply.rpx"); }
+static bool isGameRpx(const char *name) { // the host asks for it by the name setProgramName gave it
+    const char *g = S.dir.rpxName;
+    if (!*g) return false;
+    for (; *g; g++, name++) {
+        char a = *g, b = *name;
+        if (a >= 'A' && a <= 'Z') a += 32;
+        if (b >= 'A' && b <= 'Z') b += 32;
+        if (a != b) return false;
+    }
+    return *name == 0;
+}
 static bool isHostTitle(uint64_t id) { // Daily Log
     return id == 0x000500101004C000ull || id == 0x000500101004C100ull || id == 0x000500101004C200ull;
 }
@@ -306,7 +318,7 @@ typedef struct {
 _Static_assert(__builtin_offsetof(LoadFileLocals, got) == 0x514, "LoadFileLocals");
 
 static bool loadFile(LoadFileLocals *l) {
-    bool host = isHostRpx(l->name);
+    bool host = isHostRpx(l->name) || (S.armed && isGameRpx(l->name));
     if (l->pos == 0 && endsWith(l->name, ".rpx")) { // another app starts
         S.served = false;
         if (S.started) { // the one after the game
@@ -333,6 +345,53 @@ static int lookupHook(int process, uint8_t *appOut, int r2, int r3, int (*origin
         if (done) return 1;
     }
     return original(process, appOut, r2, r3);
+}
+
+// The loader names the main program after its file, and a game's libraries can link to it by that name: Mario Party 10's
+// boot.rpl imports from "tenst". So the start information gets the game's file name in place of the host's. The name is
+// looked for, as its offset isn't documented; unless there's exactly one, with room after it, nothing is changed.
+static int setProgramName(TitleInfo *info) {
+    char *b = (char *) info;
+    int at  = -1;
+    uint32_t old = 0, n = 0;
+    while (S.dir.rpxName[n]) n++;
+    if (n < 5 || !endsWith(S.dir.rpxName, ".rpx")) return -1;
+    for (int i = 0x14; i < 0x111C - 9; i++) {
+        uint32_t len = startsWith(b + i, "ply.rpx") ? 7 : startsWith(b + i, "safe.rpx") ? 8 : 0;
+        if (!len || b[i + len]) continue;
+        if (at >= 0) return -1;
+        at  = i;
+        old = len;
+    }
+    if (at < 0 || at + n + 1 > 0x111C) return -1;
+    for (uint32_t i = old; i <= n; i++) if (b[at + i]) return -1;
+    for (uint32_t i = 0; i < n || i < old; i++) b[at + i] = i < n ? S.dir.rpxName[i] : 0;
+    return at;
+}
+
+// The game's arguments. MCP has already split the host's start line (cos.xml's argstr, 0x1000 bytes at 0x1C): a 0 in place
+// of each space, a space in place of each '?', and the address of each part in argv (64 entries at 0x101C). The addresses
+// are those of MCP's own copy, in every copy, so the new ones follow from the first, the program name's.
+// Returns the number of parts, 1 if there are no arguments or they can't be set.
+#define ARGSTR      0x1C
+#define ARGSTR_SIZE 0x1000
+#define ARGV_MAX    62 // like MCP
+static int setArguments(TitleInfo *info, int nameAt) {
+    char *line     = (char *) info + ARGSTR;
+    uint32_t *argv = (uint32_t *) (line + ARGSTR_SIZE);
+    uint32_t n = length(S.dir.rpxName), args = length(S.args);
+    if (nameAt != ARGSTR || args == 0 || n + 1 + args + 1 > ARGSTR_SIZE || argv[0] == 0 || argv[1] != 0) return 1;
+    for (uint32_t i = n; i < n + 1 + args + 1; i++) if (line[i]) return 1;
+    int count = 1;
+    for (uint32_t i = 0; i < args; i++) count += i == 0 || S.args[i - 1] == ' ';
+    if (count > ARGV_MAX) return 1;
+    count = 1;
+    for (uint32_t i = 0; i < args; i++) {
+        char c = S.args[i];
+        if (i == 0 || S.args[i - 1] == ' ') argv[count++] = argv[0] + n + 1 + i;
+        line[n + 1 + i] = c == ' ' ? 0 : c == '?' ? ' ' : c;
+    }
+    return count;
 }
 
 static void setTitleInfo(TitleInfo *info) {
@@ -386,8 +445,14 @@ static int prepareHook(uint32_t to, uint32_t b, uint32_t c, uint32_t d, int (*or
     if (!S.armed || !isHostTitle(info->titleId)) return res;
     iosWaitSemaphore(gLock, 0);
     if (S.armed) {
+        int at = setProgramName(info), at2 = -2, parts = setArguments(info, at), parts2 = 0;
         setTitleInfo(info);
-        if (info != MCP_TITLE_INFO && MCP_TITLE_INFO->titleId == info->titleId) setTitleInfo(MCP_TITLE_INFO);
+        if (info != MCP_TITLE_INFO && MCP_TITLE_INFO->titleId == info->titleId) {
+            at2    = setProgramName(MCP_TITLE_INFO);
+            parts2 = setArguments(MCP_TITLE_INFO, at2);
+            setTitleInfo(MCP_TITLE_INFO);
+        }
+        LOG("program name %s at %d, %d, %d/%d parts, arguments: %s", S.dir.rpxName, at, at2, parts, parts2, S.args);
         LOG("host gets max_size %08X codesize %08X codegen %08X/%08X sdkVersion %d", info->max_size, info->max_codesize,
             info->codegen_size, info->codegen_core, info->sdkVersion);
     }
@@ -396,6 +461,12 @@ static int prepareHook(uint32_t to, uint32_t b, uint32_t c, uint32_t d, int (*or
 }
 
 // ---- /dev/usbldr
+
+static void setArgs(const uint8_t *text, uint32_t size) { // size with the 0 at the end; too long: none
+    if (size > sizeof S.args) size = 0;
+    memcpy(S.args, text, size);
+    S.args[size ? size - 1 : 0] = 0;
+}
 
 static int setCodeDir(ipcmessage *m) {
     const uint32_t *in = m->ioctl.buffer_in;
@@ -409,6 +480,8 @@ static int setCodeDir(ipcmessage *m) {
         memcpy(&S.cos, (const uint8_t *) &in[1] + sizeof S.dir, sizeof S.cos);
         S.cosValid = S.cos.magic == USBLDR_COS_MAGIC && S.cos.max_size != 0 && S.cos.max_size != 0xFFFFFFFF;
     }
+    const uint32_t argsAt = 4 + sizeof S.dir + sizeof S.cos;
+    setArgs((const uint8_t *) in + argsAt, m->ioctl.length_in > argsAt ? m->ioctl.length_in - argsAt : 0);
     S.started = S.served = false;
     S.armed   = true;
     LOG("next Daily Log start runs %s from %s", S.dir.rpxName, S.dir.codeDir);
@@ -439,11 +512,11 @@ static int getPlugin(ipcmessage *m) {
 
 // The app's note for the Aroma plugin. The app is gone when the game starts and its memory with it, this isn't
 static char gLaunch[USBLDR_LAUNCH_MAX];
-static uint32_t gLaunchSize;
+static uint32_t gLaunchSize, gLaunchTaken; // gLaunchTaken: its size once it has been asked for
 
 static int setLaunch(ipcmessage *m) {
     uint32_t n  = m->ioctl.length_in - 4;
-    gLaunchSize = 0;
+    gLaunchSize = gLaunchTaken = 0;
     if (n > sizeof gLaunch) return (int) IOS_ERROR_INVALID_ARG;
     memcpy(gLaunch, &m->ioctl.buffer_in[1], n);
     gLaunchSize = n;
@@ -454,9 +527,23 @@ static int takeLaunch(ipcmessage *m) {
     if (!n) return 0;
     if (!m->ioctl.buffer_io || m->ioctl.length_io < n) return (int) IOS_ERROR_INVALID_ARG;
     memcpy(m->ioctl.buffer_io, gLaunch, n);
-    gLaunchSize = 0; // one launch only
+    gLaunchSize  = 0; // one launch only
+    gLaunchTaken = n; // or again for relaunch()
     LOG("the game has its launch note, %d bytes", (int) n);
     return (int) n;
+}
+
+// Some games start themselves again with other arguments to switch modes: Call of Duty: Black Ops II and Ghosts for
+// multiplayer, SteamWorld Collection for the game picked in its menu. Without this the console would start Daily Log.
+// The game that asks is still running and may load libraries until it's gone, so S.served stays. It may also ask again
+// until then (SteamWorld Collection does so twice): not started, but with the note waiting. The last request counts.
+static int relaunch(ipcmessage *m) {
+    if (!S.armed || !gLaunchTaken || (!S.started && !gLaunchSize)) return (int) IOS_ERROR_INVALID_ARG;
+    setArgs((const uint8_t *) &m->ioctl.buffer_in[1], m->ioctl.length_in - 4);
+    gLaunchSize = gLaunchTaken;
+    S.started   = false;
+    LOG("%s starts again, arguments: %s", S.dir.rpxName, S.args);
+    return 0;
 }
 
 static int command(ipcmessage *m) {
@@ -477,6 +564,7 @@ static int command(ipcmessage *m) {
         case IPC_USBLDR_GET_AROMA_PLUGIN: res = getPlugin(m); break;
         case IPC_USBLDR_SET_LAUNCH: res = setLaunch(m); break;
         case IPC_USBLDR_TAKE_LAUNCH: res = takeLaunch(m); break;
+        case IPC_USBLDR_RELAUNCH: res = relaunch(m); break;
         case IPC_CUSTOM_USBLDR_SET_CODE_MAP: res = mapSet(m); break;
         case IPC_CUSTOM_USBLDR_SET_CODE_DIR: res = setCodeDir(m); break;
     }

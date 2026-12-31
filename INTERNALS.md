@@ -23,6 +23,10 @@ minute reads at most 4 MiB of a plugin; the build stops if the file is larger.
 The app sends its commands to `/dev/usbldr` (`source/protocol.h`). On a system where those calls aren't as expected, the plugin
 changes nothing and the device doesn't exist.
 
+A game's program is given to the system under its own name, followed by the arguments from its `cos.xml`: some games look at them.
+When a game starts itself again, the Aroma plugin sends the new arguments first (`IPC_USBLDR_RELAUNCH`). They replace the ones from
+`cos.xml`, and the plugin serves the same game, with its launch note, to the next start of Daily Log.
+
 ## Test on the PC
 
 `test/run.sh` runs the plugin on the PC against MCP's real code, in a small ARM interpreter. It needs a memory dump of your

@@ -301,11 +301,19 @@ static void checkFile(uint32_t shift, uint32_t pos, uint32_t len) {
 int prepareEnd(uint32_t *frame);
 __asm__(".arm\n.global prepareEnd\nprepareEnd:\n push {r4-r7, lr}\n mov r7, r0\n ldr r3, =0x0501de5f\n bx r3\n.pool\n");
 static uint8_t gInfo[0x1400];
+static const char *gHostName = "ply.rpx", *gHostName2;
+#define HOST_ARGV 0x050B8244 // the addresses in argv are in MCP's own copy
+static uint32_t gHostAt = 0x11C, gNoArgv, gArgv1, gInLine;
 static TitleInfo *prepare(uint64_t id) {
     static uint32_t frame[0x400];
     TitleInfo *a = (TitleInfo *) gInfo, *b = MCP_TITLE_INFO;
     memset(gInfo, 0, sizeof gInfo);
     a->titleId = id; a->max_size = 0x11; a->sdkVersion = 20910; a->permissions[4].mask = 1; a->max_codesize = 0x22;
+    strcpy((char *) a + gHostAt, gHostName);
+    if (gInLine) ((char *) a)[gInLine] = '!';
+    ((uint32_t *) (gInfo + 0x101C))[0] = gNoArgv ? 0 : HOST_ARGV;
+    ((uint32_t *) (gInfo + 0x101C))[1] = gArgv1;
+    if (gHostName2) strcpy((char *) a + 0x800, gHostName2);
     memcpy(b, a, sizeof *a);
     frame[2] = (uint32_t) a;
     memset((uint8_t *) frame + 250, 0x5C, 32);
@@ -678,6 +686,54 @@ int main(void) {
     check("note taken back", device(&note, 4, NULL, 0), 0);
     check("note taken back: none left", device(&take, 4, got, USBLDR_LAUNCH_MAX), 0);
 
+    print("a game that starts itself again\n");
+    static struct { uint32_t command; char text[USBLDR_ARGS_MAX + 8]; } again;
+    again.command = 0xE6;
+    strcpy(again.text, "+mp +noa");
+    check("again: no game", device(&again, 4 + 9, NULL, 0), IOS_ERROR_INVALID_ARG);
+    gHostAt = 0x1C;
+    for (uint32_t shift = 9; shift <= 12; shift += 3) {
+        sendMap(shift);
+        arm(USBLDR_MAP_CODEDIR);
+        check("again: note", device(&note, 4 + 10, NULL, 0), 0);
+        check("again: not started yet", device(&again, 4 + 9, NULL, 0), IOS_ERROR_INVALID_ARG);
+        prepare(0x000500101004C100ull);
+        load("Game.rpx", 0, 0, 7, 0x1000);
+        check("again: note not taken yet", device(&again, 4 + 9, NULL, 0), IOS_ERROR_INVALID_ARG);
+        check("again: note taken", device(&take, 4, got, USBLDR_LAUNCH_MAX), 10);
+        for (int round = 0; round < 4; round++) { // it can do so any number of times
+            const int none = round == 2, longArgs = round == 3;
+            for (int k = 0; k < round; k++) { // asking more than once: the last one counts
+                strcpy(again.text, "other options");
+                check("again: accepted, but not the last", device(&again, 4 + 14, NULL, 0), 0);
+                check("again: a library in between", load("LIB.rpl", 0, 0, 7, 0x1000), 777);
+            }
+            if (longArgs) memset(again.text, 'x', USBLDR_ARGS_MAX + 1);
+            else strcpy(again.text, none ? "" : round ? "swdig" : "+mp +noa");
+            check("again: accepted", device(&again, 4 + (longArgs ? USBLDR_ARGS_MAX + 1 : strlen(again.text) + 1), NULL, 0), 0);
+            check("again: it can still load a library", load("LIB.rpl", 0, 0, 7, 0x1000), 777);
+            t = prepare(0x000500101004C100ull);
+            check("again: name", strcmp((char *) t + 0x1C, "Game.rpx"), 0);
+            check("again: settings", t->max_codesize, 0x01E80000);
+            check("again: first argument", strcmp((char *) t + 0x1C + 9, round == 0 ? "+mp" : round == 1 ? "swdig" : ""), 0);
+            check("again: second argument", strcmp((char *) t + 0x1C + 13, round == 0 ? "+noa" : round == 1 ? "g" : ""), 0);
+            check("again: number of arguments", ((uint32_t *) ((char *) t + 0x101C))[round == 0 ? 3 : 2], 0);
+            check("again: the game", load("Game.rpx", 0, 0, 7, 0x400000), 0x400000);
+            checkFile(shift, 0, 0x400000);
+            check("again: a library", load("LIB.rpl", 0, 0, 7, 0x1000), 777);
+            memset(got, 0, sizeof got);
+            check("again: the note is back", device(&take, 4, got, USBLDR_LAUNCH_MAX), 10);
+            check("again: the same note", memcmp(got, note.text, 10), 0);
+            check("again: only once", device(&take, 4, got, USBLDR_LAUNCH_MAX), 0);
+        }
+        check("again: next app", load("other.rpx", 0, 0, 7, 0x1000), 1234);
+        check("again: disarmed", S.armed, 0);
+        check("again: map freed", gAllocs, 0);
+        check("again: too late", device(&again, 4 + 9, NULL, 0), IOS_ERROR_INVALID_ARG);
+        check("again: no note for the next app", device(&take, 4, got, USBLDR_LAUNCH_MAX), 0);
+    }
+    gHostAt = 0x11C;
+
     in[0] = 0x99;
     check("unknown command", device(in, 4, out, 8), IOS_ERROR_INVALID_ARG);
 
@@ -691,11 +747,13 @@ int main(void) {
             check("codesize", t->max_codesize, 0x01E80000);
             check("codegen", t->codegen_core, 1);
             check("sdk", t->sdkVersion, 21213);
+            check("program name", strcmp((char *) t + 0x11C, "Game.rpx"), 0);
             check("permissions", (uint32_t) t->permissions[4].mask, 0xFFFFFFFF);
         }
         t = prepare(0x0005001010040100ull);
         check("other app's settings", t->max_size, 0x11);
         check("other app's sdk", t->sdkVersion, 20910);
+        check("other app's name", strcmp((char *) t + 0x11C, "ply.rpx"), 0);
 
         check("menu process", load("men.rpx", 0, 0, 5, 0x1000), 1234);
         check("library before the game", load("Lib.rpl", 0, 0, 7, 0x1000), 1234);
@@ -724,6 +782,141 @@ int main(void) {
     check("from the SD card", load("ply.rpx", 0, 0, 7, 0x1000), 1234);
     check("SD path", strcmp(gPath, "/vol/storage_iosu_homebrew/wiiu/usbloader/cache/Game.rpx"), 0);
     check("SD card unmounted", gMounted, 0);
+
+    print("the game's program name\n");
+    static const struct { const char *host, *second, *game, *want; } kNames[] = {
+        {"ply.rpx", NULL, "tenst.rpx", "tenst.rpx"}, {"safe.rpx", NULL, "a.rpx", "a.rpx"}, {"ply.rpx", NULL, "Turbo.rpx", "Turbo.rpx"},
+        {"ply.rpx", "ply.rpx", "tenst.rpx", "ply.rpx"}, {"ply.rpx x", NULL, "tenst.rpx", "ply.rpx x"}, {"men.rpx", NULL, "tenst.rpx", "men.rpx"},
+        {"ply.rpx", NULL, "", "ply.rpx"}, {"ply.rpx", NULL, "tenst", "ply.rpx"},
+    };
+    for (int i = 0; i < 8; i++) {
+        arm("wiiu/usbloader/cache");
+        strcpy(S.dir.rpxName, kNames[i].game);
+        gHostName = kNames[i].host; gHostName2 = kNames[i].second;
+        t = prepare(0x000500101004C100ull);
+        check("name", strcmp((char *) t + 0x11C, kNames[i].want), 0);
+        check("name, MCP's copy", strcmp((char *) MCP_TITLE_INFO + 0x11C, kNames[i].want), 0);
+        check("title id is left", (uint32_t) t->titleId, 0x1004C100);
+        check("settings still set", t->max_size, 0x40000000);
+    }
+    gHostName = "ply.rpx"; gHostName2 = NULL;
+    for (int shift = 9; shift <= 12; shift += 3) { // asked for by its own name; then the libraries, then the next app
+        sendMap(shift);
+        arm(USBLDR_MAP_CODEDIR);
+        check("own name, menu process", load("Game.rpx", 0, 0, 5, 0x1000), 1234);
+        check("own name", load(shift == 9 ? "Game.rpx" : "game.rpx", 0, 0, 7, 0x400000), 0x400000);
+        checkFile(shift, 0, 0x400000);
+        check("own name, part 2", load("Game.rpx", 0x400000, 0, 7, 0x400000), 0x80123);
+        check("own name, then a library", load("LIB.rpl", 0, 0, 7, 0x1000), 777);
+        check("next app", load("ply.rpx", 0, 0, 7, 0x1000), 1234);
+        check("disarmed", S.armed, 0);
+        check("map freed", gAllocs, 0);
+        check("own name, not armed", load("Game.rpx", 0, 0, 7, 0x1000), 1234);
+    }
+
+    print("the game's arguments\n");
+    static struct { uint32_t command; USBLDRCodeDirInfo d; USBLDRCosValues c; char args[USBLDR_ARGS_MAX + 8]; } line;
+    const uint32_t argsAt = __builtin_offsetof(__typeof__(line), args);
+    static char many62[256], many61[256], longest[USBLDR_ARGS_MAX];
+    for (int i = 0; i < 61; i++) strcat(many61, i ? " b" : "b"); // with the name: 62 parts
+    strcpy(many62, many61); strcat(many62, " b");                // one too many
+    memset(longest, 'x', USBLDR_ARGS_MAX - 1);
+    static const struct { const char *args; int parts; } kArgs[] = {
+        {"JD4.BF /cpp /binload/fe", 4}, {"a", 2}, {"", 1}, {"a b c", 4}, {"-dir my?folder x", 4}, {many61, 62}, {many62, 1}, {longest, 2},
+    };
+    gHostAt = 0x1C;
+    for (int i = 0; i < 8; i++) {
+        for (int how = 0; how < 8; how++) { // 0: as on the console; the rest: something's different
+            arm("wiiu/usbloader/cache");
+            memcpy(&line, &gDir, argsAt);
+            line.command = 0xE0;
+            uint32_t n   = strlen(kArgs[i].args) + 1;
+            memcpy(line.args, kArgs[i].args, n);
+            strcpy(line.d.rpxName, "LyN-Standalone_rt.rpx");
+            if (how == 1) line.c.magic = 0;            // no values from cos.xml
+            if (how == 2) n = USBLDR_ARGS_MAX + 1;     // too long to accept
+            gNoArgv  = how == 3;                       // the table isn't as expected
+            gArgv1   = how == 4 ? 0x050B9000 : 0;      // the host has arguments
+            gInLine  = how == 5 ? 0x1C + 22 : 0;       // other text right after the name
+            gHostAt  = how == 6 ? 0x11C : 0x1C;        // the name is elsewhere
+            gHostName = how == 7 ? "safe.rpx" : "ply.rpx";
+            check("arguments accepted", device(&line, argsAt + n, NULL, 0), 0);
+            int parts = how >= 2 && how <= 6 ? 1 : kArgs[i].parts;
+            t = prepare(0x000500101004C100ull);
+            for (int k = 0; k < 2; k++, t = MCP_TITLE_INFO) {
+                char *l        = (char *) t + 0x1C;
+                uint32_t *argv = (uint32_t *) (l + 0x1000);
+                check("start line: name", strcmp((char *) t + gHostAt, "LyN-Standalone_rt.rpx"), 0);
+                check("start line: settings", t->max_codesize, how == 1 ? 0x04000000 : 0x01E80000);
+                check("start line: first address", argv[0], gNoArgv ? 0 : HOST_ARGV);
+                if (how == 4) check("start line: host's argument is left", argv[1], gArgv1);
+                if (how == 5) check("start line: other text is left", l[22], '!');
+                if (how == 6) check("start line: line is left", l[0], 0);
+                const char *a = kArgs[i].args; // what MCP itself would make of the line
+                for (int p = 1; p < 64; p++) {
+                    if (p >= parts) { if (how != 4 || p > 1) check("start line: no more parts", argv[p], 0); continue; }
+                    char part[USBLDR_ARGS_MAX];
+                    uint32_t m = 0;
+                    for (; *a && *a != ' '; a++) part[m++] = *a == '?' ? ' ' : *a;
+                    part[m] = 0;
+                    if (*a) a++;
+                    check("start line: address in the line", argv[p] - argv[0] < 0x1000, 1);
+                    check("start line: part", strcmp(l + ((argv[p] - argv[0]) & 0xFFF), part), 0);
+                }
+                if (parts > 1) {
+                    uint32_t end = 22 + strlen(kArgs[i].args), dirty = 0;
+                    for (uint32_t q = end; q < 0x1000; q++) dirty += l[q] != 0;
+                    check("start line: nothing after it", dirty, 0);
+                }
+            }
+            check("the game by its name", load("LyN-Standalone_rt.rpx", 0, 0, 7, 0x1000), 1234);
+            check("the game by its name: path", strcmp(gPath, "/vol/storage_iosu_homebrew/wiiu/usbloader/cache/LyN-Standalone_rt.rpx"), 0);
+        }
+        gNoArgv = 0; gArgv1 = 0; gInLine = 0; gHostAt = 0x1C; gHostName = "ply.rpx";
+        arm("wiiu/usbloader/cache"); // the next game has none
+        t = prepare(0x000500101004C100ull);
+        check("arguments are gone", strcmp((char *) t + 0x1C, "Game.rpx"), 0);
+        check("arguments are gone: table", ((uint32_t *) ((char *) t + 0x101C))[1], 0);
+    }
+    t = prepare(0x0005001010040100ull);
+    check("other app's start line", strcmp((char *) t + 0x1C, "ply.rpx"), 0);
+    gHostAt = 0x11C;
+
+    print("a game with many code files\n");
+    static struct { uint32_t command; USBLDRMapHeader h; uint8_t rest[128 * sizeof(USBLDRMapFile) + 512 * sizeof(USBLDRMapExtent)]; } many;
+    static uint32_t manyOut[129];
+    check("largest map fits", sizeof many - 4 <= 0x4000, 1);
+    for (uint32_t shift = 9; shift <= 12; shift += 3)
+        for (uint32_t n = 94; n <= 128; n += 34) {
+            memset(&many, 0, sizeof many);
+            many.command = 0xE1;
+            many.h = (USBLDRMapHeader){USBLDR_MAP_MAGIC, 1u << shift, n, n, "/dev/usb01"};
+            USBLDRMapFile *f   = (USBLDRMapFile *) many.rest;
+            USBLDRMapExtent *e = (USBLDRMapExtent *) (f + n);
+            for (uint32_t i = 0; i < n; i++) {
+                strcpy(f[i].name, "Lib000.rpl");
+                f[i].name[3] += i / 100; f[i].name[4] += i / 10 % 10; f[i].name[5] += i % 10;
+                f[i].size = 700 + i; f[i].firstExtent = i; f[i].extentCount = 1;
+                e[i] = (USBLDRMapExtent){0, 6000 + i * 8, 8};
+            }
+            strcpy(f[n / 2].name, "Game.rpx");
+            uint32_t size = 4 + sizeof many.h + n * (sizeof *f + sizeof *e);
+            check("many files accepted", device(&many, size, manyOut, 4 + 4 * n), 0);
+            check("many files: magic", manyOut[0], USBLDR_MAP_MAGIC);
+            arm(USBLDR_MAP_CODEDIR);
+            check("many files: the game", load("Game.rpx", 0, 0, 7, 0x1000), 700 + n / 2);
+            for (uint32_t i = 0; i < n; i++) {
+                if (i == n / 2) continue;
+                char name[16];
+                strcpy(name, f[i].name);
+                check("many files: a library", load(name, 0, 0, 7, 0x1000), 700 + i);
+                uint32_t bad = 0;
+                for (uint32_t b = 0; b < 700 + i; b++) bad += gOut[b] != disk(6000 + i * 8 + (b >> shift), b & ((1u << shift) - 1));
+                check("many files: content", bad, 0);
+            }
+            check("many files: next app", load("other.rpx", 0, 0, 7, 0x1000), 1234);
+            check("many files: map freed", gAllocs, 0);
+        }
 
     print("broken maps\n");
     uint32_t seed = 1;

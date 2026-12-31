@@ -103,6 +103,12 @@ A folder game's code is read straight from the drive. A `.wua` game's code is un
 a few seconds on a slow stick; don't unplug the drive meanwhile. On FAT32 it goes to `usb:/wiiu/usbloader/cache/`, which is emptied on
 the next launch.
 
+### The games list
+
+The first time the loader reads a drive it opens every game, which can take a while with many `.wua` files. It keeps what it found on
+the SD card, so after that only new or changed files are opened. Games you add, remove or replace show up by themselves. If the list
+ever looks wrong, press **+** and then **X** (*Reread all*) to read every game again.
+
 ### Choosing the USB drive
 
 With several USB drives or partitions, press **+** to see them all and choose the one to read games from. The choice is remembered, also
@@ -151,6 +157,7 @@ Besides `5usbldr.ipx` and shortcuts, everything is in `sd:/wiiu/usbloader/`:
 | `saves/<title id>/` | your saves: **back these up** |
 | `art/` | cover art, downloaded again if you delete it |
 | `settings.txt` | list or cover view, and the chosen USB drive; made when you change one of them |
+| `games-<number>.bin` | the saved games list, one per USB drive; made again if you delete it |
 | `cache/` | a game's code, only if it can't be read from the USB drive; emptied on the next launch |
 
 Up to v0.12.0 a folder with a different ID in its name, like `Game [ARKE01]`, had its own save in `saves/ARKE01/`. To go on
