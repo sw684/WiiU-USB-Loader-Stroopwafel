@@ -13,7 +13,7 @@ Run Wii U games, with their updates and DLC, from a **FAT32 or NTFS USB drive**.
 - Games are plain folders on the drive (Loadiine style) or `.wua` files (Cemu's compressed archive format), read directly
   without unpacking them first.
 - Updates and DLC are used automatically, without installing them.
-- List view, or cover view with box and disc art. Works with the GamePad's buttons and touch screen.
+- List view, or cover view with box and disc art, and a search by name. Works with the GamePad's buttons and touch screen.
 - Shortcuts on the Wii U Menu that start a game directly.
 - Saves go to the SD card, apart from installed copies of the same game. A game's folder and `.wua` copies share one save.
 
@@ -93,11 +93,26 @@ Open *WiiU USB Loader* on the Wii U Menu, pick a game and press **A**.
 | Button | |
 |---|---|
 | **A** | start the game |
+| **X** | [search](#searching) for a game |
 | **Y** | add the game to the Wii U Menu, or remove it |
 | **-** | switch between the list and the cover view |
-| **+** | choose the USB drive or partition |
+| **+** | settings |
 
 In the cover view, hold left or right to scroll quickly.
+
+### Searching
+
+Press **X** and type part of the name, with the buttons or the touch screen. The results change with each letter; choose one to go
+to that game in the list or cover view. Accents and signs don't matter: `pokemon` finds *Pokémon*, and `pacman` finds *PAC-MAN*.
+
+### Settings
+
+| | |
+|---|---|
+| **USB drive** | [choose the USB drive](#choosing-the-usb-drive) or partition |
+| **Search for USB drives** | after connecting or swapping a drive |
+| **Read all games again** | without using the [saved list](#the-games-list) |
+| **Download cover art** | the [box and disc art](#cover-art) of all games at once |
 
 A folder game's code is read straight from the drive. A `.wua` game's code is unpacked to the USB drive on every launch, which can take
 a few seconds on a slow stick; don't unplug the drive meanwhile. On FAT32 it goes to `usb:/wiiu/usbloader/cache/`, which is emptied on
@@ -107,14 +122,14 @@ the next launch.
 
 The first time the loader reads a drive it opens every game, which can take a while with many `.wua` files. It keeps what it found on
 the SD card, so after that only new or changed files are opened. Games you add, remove or replace show up by themselves. If the list
-ever looks wrong, press **+** and then **X** (*Reread all*) to read every game again.
+ever looks wrong, press **+** and choose *Read all games again*.
 
 ### Choosing the USB drive
 
-With several USB drives or partitions, press **+** to see them all and choose the one to read games from. The choice is remembered, also
+With several USB drives or partitions, press **+** and choose *USB drive* to see them all and pick the one to read games from. The choice is remembered, also
 if you move the drive to another USB port. If that drive isn't connected, the loader says so instead of using another one.
 
-**Automatic** (the default) uses the first FAT32 or NTFS partition that has a `wiiu/games` folder. Press **Y** there to search again
+**Automatic** (the default) uses the first FAT32 or NTFS partition that has a `wiiu/games` folder. Use *Search for USB drives*
 after connecting a drive.
 
 The Wii U Menu doesn't like two USB drives being connected at once. Either connect the second one while the loader is open and unplug it
@@ -139,9 +154,13 @@ sd:/wiiu/usbloader/art/
     discs/AKBE01.png     the disc
 ```
 
+To get all of it at once, press **+** and choose *Download cover art*. That screen shows how much is missing and downloads it with a
+progress bar, covers first, then discs. You can stop it and go on another time.
+
 - Name each image with the game's ID, which is shown under the game in the cover view. `.jpg` and `.png` both work.
 - To replace an image, delete the old one and add yours. The loader never overwrites or deletes art that's there.
-- `.none` files mark art that GameTDB doesn't have. Your own image is used anyway; delete the file to search again.
+- `.none` files mark art that GameTDB doesn't have. Your own image is used anyway; delete the file to search again, or press **X** on the download screen to
+  search again for all of them.
 - A game's folder and `.wua` copies share the same art.
 
 **Without internet on the console:** download the *Covers* (`coverM`) and *Original Discs* (`discM`) zips for your region from

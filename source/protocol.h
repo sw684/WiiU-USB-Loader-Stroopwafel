@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #define USBLDR_DEVICE "/dev/usbldr"
-#define USBLDR_RELEASE "v0.12.2" // keep in step with the app and the Aroma plugin that are packed in
+#define USBLDR_RELEASE "v0.12.3" // keep in step with the app and the Aroma plugin that are packed in
 
 // ioctl 100 on that device; the first word is the command (the same as for the version that goes through Mocha)
 #define IPC_CUSTOM_USBLDR_SET_CODE_DIR 0xE0
